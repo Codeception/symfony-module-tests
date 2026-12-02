@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Service\ExternalApiStub;
 use App\Tests\Support\FunctionalTester;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use Symfony\Component\Mime\Message;
 
 final class IssuesCest
@@ -149,5 +150,91 @@ final class IssuesCest
 
         $I->amOnPage('/external-api');
         $I->see('Faked API response');
+    }
+
+    /**
+     * @see https://github.com/Codeception/module-symfony/issues/252
+     */
+    public function seeEntityChangedInRequestAfterReboot(FunctionalTester $I)
+    {
+        $I->amOnPage('/change-user-email?from=john_doe@gmail.com&to=john_doe_252@gmail.com');
+        $I->see('Changed');
+
+        // The second request reboots the kernel.
+        $I->amOnPage('/');
+
+        $user = $I->grabEntityFromRepository(User::class, ['email' => 'john_doe_252@gmail.com']);
+        $I->assertSame('john_doe_252@gmail.com', $user->getEmail());
+        $I->seeInRepository(User::class, ['email' => 'john_doe_252@gmail.com']);
+        $I->dontSeeInRepository(User::class, ['email' => 'john_doe@gmail.com']);
+    }
+
+    /**
+     * @see https://github.com/Codeception/module-symfony/issues/252
+     */
+    public function seeEntityCreatedInTestAfterReboot(FunctionalTester $I)
+    {
+        $I->amOnPage('/');
+        $I->haveInRepository(User::class, ['email' => 'test_252@gmail.com', 'password' => '123456']);
+
+        // The second request reboots the kernel.
+        $I->amOnPage('/');
+
+        $user = $I->grabEntityFromRepository(User::class, ['email' => 'test_252@gmail.com']);
+        $I->assertSame('test_252@gmail.com', $user->getEmail());
+        $I->seeInRepository(User::class, ['email' => 'test_252@gmail.com']);
+        $I->seeNumRecords(2, User::class);
+    }
+
+    /**
+     * @see https://github.com/Codeception/module-symfony/issues/252
+     */
+    public function keepDoctrineTransactionActiveAcrossReboots(FunctionalTester $I)
+    {
+        /** @var Connection $connection */
+        $connection = $I->grabService('doctrine.dbal.default_connection');
+        $I->assertTrue($connection->isTransactionActive());
+
+        // Every request after the first one reboots the kernel.
+        for ($request = 1; $request <= 3; ++$request) {
+            $I->amOnPage('/');
+
+            $I->assertSame($connection, $I->grabService('doctrine.dbal.default_connection'));
+            $I->assertSame($connection, $I->grabEntityManager()->getConnection());
+            $I->assertTrue($connection->isTransactionActive(), "Transaction closed after request {$request}");
+        }
+    }
+
+    /**
+     * Writes made by a request after a kernel reboot must stay inside the test
+     * transaction instead of being committed to the database for good.
+     *
+     * @see https://github.com/Codeception/module-symfony/issues/252
+     */
+    public function dontLeakRequestWritesAfterReboot(FunctionalTester $I)
+    {
+        $email = uniqid('leak_252_') . '@gmail.com';
+
+        $I->amOnPage('/');
+        // The second request reboots the kernel before persisting the user.
+        $I->amOnPage('/create-user?email=' . urlencode($email));
+        $I->see('Created');
+        $I->seeInRepository(User::class, ['email' => $email]);
+
+        /** @var Connection $connection */
+        $connection = $I->grabService('doctrine.dbal.default_connection');
+        $outsideConnection = DriverManager::getConnection($connection->getParams());
+        try {
+            $sql = 'SELECT COUNT(*) FROM user WHERE email = :email';
+            $committed = (int) $outsideConnection->fetchOne($sql, ['email' => $email]);
+            if ($committed > 0) {
+                // Remove the leaked row so it does not break the other tests.
+                $outsideConnection->executeStatement('DELETE FROM user WHERE email = :email', ['email' => $email]);
+            }
+        } finally {
+            $outsideConnection->close();
+        }
+
+        $I->assertSame(0, $committed, 'The user was committed outside the test transaction');
     }
 }

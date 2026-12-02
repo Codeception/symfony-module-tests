@@ -109,6 +109,10 @@ return static function (RoutingConfigurator $routes): void {
         ->controller(App\Controller\CreateUserWithConfirmationController::class)
         ->methods(['GET']);
 
+    $routes->add('app_change_user_email', '/change-user-email')
+        ->controller(App\Controller\ChangeUserEmailController::class)
+        ->methods(['GET']);
+
     $routes->add('dispatch_message', '/dispatch-message')
         ->controller(App\Controller\DispatchMessageController::class)
         ->methods(['GET']);

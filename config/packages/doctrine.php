@@ -20,6 +20,7 @@ return App::config([
                 'default' => [
                     'auto_mapping' => true,
                     'naming_strategy' => 'doctrine.orm.naming_strategy.underscore_number_aware',
+                    'use_schema_editor_api' => true,
                     'validate_xml_mapping' => true,
                     'mappings' => [
                         'App' => [

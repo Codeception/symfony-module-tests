@@ -11,7 +11,14 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 return App::config([
     'security' => [
         'password_hashers' => [
-            PasswordAuthenticatedUserInterface::class => 'auto',
+            // Same cost in every environment, so that fixtures loaded in the dev
+            // environment don't need a rehash in the test environment
+            PasswordAuthenticatedUserInterface::class => [
+                'algorithm' => 'auto',
+                'cost' => 4,
+                'time_cost' => 3,
+                'memory_cost' => 10,
+            ],
         ],
         'providers' => [
             'app_user_provider' => [
@@ -42,18 +49,6 @@ return App::config([
         ],
         'access_control' => [
             ['path' => '^/dashboard', 'roles' => 'ROLE_USER'],
-        ],
-    ],
-    'when@test' => [
-        'security' => [
-            'password_hashers' => [
-                PasswordAuthenticatedUserInterface::class => [
-                    'algorithm' => 'auto',
-                    // 'cost' => 4,
-                    // 'time_cost' => 3,
-                    // 'memory_cost' => 10,
-                ],
-            ],
         ],
     ],
 ]);

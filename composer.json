@@ -31,7 +31,7 @@
         "symfony/yaml": "8.1.*"
     },
     "require-dev": {
-        "codeception/codeception": "^5.3",
+        "codeception/codeception": "^5.3 | ^6.0",
         "codeception/module-asserts": "^3.2",
         "codeception/module-doctrine": "^3.3",
         "codeception/module-symfony": "^3.8 | *@dev",
